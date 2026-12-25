@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "cinepulse-mobile",
+    "name": "FilmFlex",
     "slug": "cinepulse-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -34,16 +34,14 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "runtimeVersion": {
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/5b5d27a6-0120-4c92-bd67-fee11f921bdd",
-      "requestHeaders": {
-        "expo-channel-name": "production"
-      }
+      "url": "https://u.expo.dev/5b5d27a6-0120-4c92-bd67-fee11f921bdd"
     },
     "experiments": {
       "typedRoutes": true,

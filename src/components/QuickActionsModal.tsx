@@ -1,298 +1,303 @@
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
-import React from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  BackHandler,
+  Easing,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
-import { CloseIcon } from '@/components/Icons';
+import Reanimated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+
+import { AppIcon } from '@/components/Icons';
 import { Palette } from '@/constants/theme';
 import { useCinePulse } from '@/context/CinePulseContext';
-import { getMediaRouteTarget, getMediaYear, resolveImageUrl } from '@/lib/media-utils';
+import { getMediaYear, resolveImageUrl } from '@/lib/media-utils';
+import {
+  findHoveredRadialAction,
+  getRadialActionLayout,
+  type RadialActionButton,
+} from '@/lib/quick-actions-layout';
 
-export function QuickActionsModal() {
-  const router = useRouter();
-  const {
-    quickActionsMedia,
-    closeQuickActions,
-    entriesById,
-    toggleWatchlist,
-    removeEntry,
-    openLogSheet,
-  } = useCinePulse();
+interface RadialBubbleProps {
+  btn: RadialActionButton;
+  isActive: boolean;
+  onPress: () => void;
+}
 
-  if (!quickActionsMedia) return null;
+const ReanimatedPressable = Reanimated.createAnimatedComponent(Pressable);
 
-  const entry = entriesById[quickActionsMedia.id];
-  const isWatchlisted = entry?.status === 'watchlist';
-  const isInList = Boolean(entry);
-  const posterUrl = resolveImageUrl(quickActionsMedia.poster_path, 'w185');
-  const year = getMediaYear(quickActionsMedia.release_date);
+function RadialBubble({ btn, isActive, onPress }: RadialBubbleProps) {
+  const iconColor = isActive ? '#FFFFFF' : Palette.glassInk;
+  const hoverScale = useSharedValue(isActive ? 1.18 : 1);
 
-  const handleUnlist = () => {
-    Alert.alert(
-      'Unlist Title?',
-      `Remove "${quickActionsMedia.title}" from your list?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Unlist',
-          style: 'destructive',
-          onPress: () => {
-            removeEntry(quickActionsMedia.id);
-            closeQuickActions();
-          },
-        },
-      ]
-    );
-  };
+  useEffect(() => {
+    hoverScale.value = withSpring(isActive ? 1.18 : 1, {
+      damping: 13,
+      stiffness: 320,
+      mass: 0.65,
+    });
+  }, [hoverScale, isActive]);
 
-  const handleWatchlist = () => {
-    toggleWatchlist(quickActionsMedia);
-    closeQuickActions();
-  };
-
-  const handleRate = () => {
-    const target = quickActionsMedia;
-    closeQuickActions();
-    openLogSheet(target);
-  };
-
-  const handleDetails = () => {
-    const route = getMediaRouteTarget(quickActionsMedia);
-    closeQuickActions();
-    router.push(route);
-  };
+  const bubbleScaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: hoverScale.value }],
+  }));
 
   return (
-    <Modal
-      visible={Boolean(quickActionsMedia)}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={closeQuickActions}
+    <ReanimatedPressable
+      onPress={onPress}
+      style={[
+        styles.bubble,
+        {
+          left: btn.cx - 24,
+          top: btn.cy - 24,
+        },
+        isActive && styles.bubbleHovered,
+        bubbleScaleStyle,
+      ]}
     >
-      <Pressable style={styles.backdrop} onPress={closeQuickActions}>
-        <Pressable onPress={(e) => e.stopPropagation()} style={styles.card}>
-          {/* Spotlight Header */}
-          <View style={styles.header}>
-            <View style={styles.posterThumb}>
-              {posterUrl ? (
-                <Image
-                  source={{ uri: posterUrl }}
-                  style={styles.posterImg}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                />
-              ) : (
-                <View style={styles.posterFallback}>
-                  <Text selectable={false} style={styles.posterFallbackText}>
-                    {quickActionsMedia.title.slice(0, 1).toUpperCase()}
-                  </Text>
-                </View>
-              )}
-            </View>
-            <View style={styles.headerMeta}>
-              <Text selectable={false} numberOfLines={2} style={styles.title}>
-                {quickActionsMedia.title}
-              </Text>
-              <Text selectable={false} style={styles.subtitle}>
-                {quickActionsMedia.media_type === 'tv' ? 'Series' : 'Film'}
-                {year ? ` · ${year}` : ''}
-                {entry?.rating ? ` · ★ ${(entry.rating / 2).toFixed(1)}` : ''}
-              </Text>
-            </View>
-            <Pressable onPress={closeQuickActions} hitSlop={10} style={styles.closeBtn}>
-              <CloseIcon size={16} color={Palette.textSecondary} />
-            </Pressable>
+      <AppIcon name={btn.icon} size={20} color={iconColor} />
+    </ReanimatedPressable>
+  );
+}
+
+/**
+ * Pinterest-style radial quick-actions overlay rendered in-window (not native Modal)
+ * so holding and dragging a finger directly onto any glass action button registers seamlessly.
+ */
+export function QuickActionsModal() {
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const {
+    quickActions,
+    entriesById,
+    executeQuickAction,
+    closeQuickActions,
+    subscribeQuickActionsPointer,
+  } = useCinePulse();
+
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(0.94)).current;
+
+  useEffect(() => {
+    return subscribeQuickActionsPointer(setPointer);
+  }, [subscribeQuickActionsPointer]);
+
+  useEffect(() => {
+    if (!quickActions) {
+      fadeAnim.setValue(0);
+      scaleAnim.setValue(0.94);
+      return;
+    }
+
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 110,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(scaleAnim, {
+        toValue: 1,
+        duration: 120,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeQuickActions();
+      return true;
+    });
+    return () => sub.remove();
+  }, [quickActions, closeQuickActions, fadeAnim, scaleAnim]);
+
+  if (!quickActions) return null;
+
+  const { media, anchorX, anchorY, isHolding } = quickActions;
+  const entry = entriesById[media.id];
+  const isWatchlisted = entry?.status === 'watchlist';
+  const isFavorite = Boolean(entry?.isFavorite);
+  const isInList = Boolean(entry);
+  const posterUrl = resolveImageUrl(media.poster_path, 'w185');
+  const year = getMediaYear(media.release_date);
+
+  const { hubX, hubY, buttons } = getRadialActionLayout({
+    isInList,
+    isWatchlisted,
+    isFavorite,
+    anchorX,
+    anchorY,
+    screenWidth,
+    screenHeight,
+  });
+
+  const movedDist = pointer
+    ? Math.hypot(pointer.x - anchorX, pointer.y - anchorY)
+    : 0;
+  const hovered =
+    pointer && movedDist >= 18
+      ? findHoveredRadialAction(buttons, pointer.x, pointer.y)
+      : null;
+
+  return (
+    <Animated.View
+      style={[styles.overlay, { opacity: fadeAnim }]}
+      pointerEvents="auto"
+    >
+      <Pressable style={styles.scrim} onPress={closeQuickActions} />
+
+      <Animated.View
+        pointerEvents="box-none"
+        style={[
+          StyleSheet.absoluteFill,
+          { transform: [{ scale: scaleAnim }] },
+        ]}
+      >
+        {/* Center Anchor Hub Preview */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.hubBadge,
+            {
+              left: Math.max(16, Math.min(screenWidth - 216, hubX - 100)),
+              top:
+                anchorY < 245
+                  ? Math.max(52, hubY - 104)
+                  : Math.min(screenHeight - 116, hubY + 42),
+            },
+          ]}
+        >
+          {posterUrl ? (
+            <Image
+              source={{ uri: posterUrl }}
+              style={styles.hubPoster}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+            />
+          ) : null}
+          <View style={styles.hubMeta}>
+            <Text selectable={false} numberOfLines={1} style={styles.hubTitle}>
+              {media.title}
+            </Text>
+            <Text selectable={false} numberOfLines={1} style={styles.hubHint}>
+              {hovered
+                ? hovered.label
+                : isHolding
+                ? 'Drag to an action'
+                : `${media.media_type === 'tv' ? 'Series' : 'Film'}${year ? ` · ${year}` : ''}`}
+            </Text>
           </View>
+        </View>
 
-          {/* Action Menu Rows */}
-          <View style={styles.actions}>
-            <Pressable
-              onPress={handleRate}
-              style={({ pressed }) => [styles.actionRow, styles.rateRow, pressed && styles.pressed]}
-            >
-              <Text selectable={false} style={styles.rateIcon}>
-                ★
-              </Text>
-              <Text selectable={false} style={styles.rateText}>
-                {entry ? 'Rate / Edit Log' : 'Rate & Log'}
-              </Text>
-            </Pressable>
+        {/* Finger Anchor Dot while holding */}
+        {isHolding && (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.anchorRing,
+              {
+                left: (pointer?.x ?? anchorX) - 18,
+                top: (pointer?.y ?? anchorY) - 18,
+              },
+            ]}
+          />
+        )}
 
-            <Pressable
-              onPress={handleWatchlist}
-              style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
-            >
-              <Text selectable={false} style={styles.actionIcon}>
-                {isWatchlisted ? '✓' : '+'}
-              </Text>
-              <Text selectable={false} style={styles.actionText}>
-                {isWatchlisted ? 'Unwatchlist' : 'Watchlist'}
-              </Text>
-            </Pressable>
-
-            {isInList ? (
-              <Pressable
-                onPress={handleUnlist}
-                style={({ pressed }) => [
-                  styles.actionRow,
-                  styles.unlistRow,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text selectable={false} style={styles.unlistIcon}>
-                  ✕
-                </Text>
-                <Text selectable={false} style={styles.unlistText}>
-                  Unlist
-                </Text>
-              </Pressable>
-            ) : null}
-
-            <Pressable
-              onPress={handleDetails}
-              style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
-            >
-              <Text selectable={false} style={styles.actionIcon}>
-                ↗
-              </Text>
-              <Text selectable={false} style={styles.actionText}>
-                Details
-              </Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+        {/* Radial Glassmorphism Icon Bubbles (no labels) */}
+        {buttons.map((btn) => (
+          <RadialBubble
+            key={btn.id}
+            btn={btn}
+            isActive={hovered?.id === btn.id}
+            onPress={() => executeQuickAction(btn.id, media)}
+          />
+        ))}
+      </Animated.View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: Palette.scrim,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
+  overlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 120,
+    elevation: 40,
   },
-  card: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 24,
-    backgroundColor: Palette.card,
-    borderWidth: 1,
-    borderColor: Palette.borderStrong,
-    padding: 16,
-    gap: 14,
+  scrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(6, 8, 13, 0.78)',
   },
-  header: {
+  hubBadge: {
+    position: 'absolute',
+    width: 200,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
+    padding: 8,
+    borderRadius: 16,
+    backgroundColor: 'rgba(22, 26, 36, 0.92)',
+    experimental_backgroundImage: Palette.glassGradient,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    elevation: 10,
   },
-  posterThumb: {
+  hubPoster: {
+    width: 34,
+    height: 50,
+    borderRadius: 8,
+    backgroundColor: Palette.cardElevated,
+  },
+  hubMeta: {
+    flex: 1,
+    gap: 2,
+  },
+  hubTitle: {
+    color: Palette.textPrimary,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  hubHint: {
+    color: Palette.glassInk,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  anchorRing: {
+    position: 'absolute',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.5)',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  bubble: {
+    position: 'absolute',
     width: 48,
-    height: 70,
-    borderRadius: 10,
-    overflow: 'hidden',
-    backgroundColor: Palette.cardElevated,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Palette.glassBg,
+    experimental_backgroundImage: Palette.glassGradient,
     borderWidth: 1,
-    borderColor: Palette.border,
-  },
-  posterImg: {
-    width: '100%',
-    height: '100%',
-  },
-  posterFallback: {
-    flex: 1,
+    borderColor: Palette.glassBorder,
     alignItems: 'center',
     justifyContent: 'center',
+    elevation: 12,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
   },
-  posterFallbackText: {
-    color: Palette.textMuted,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  headerMeta: {
-    flex: 1,
-    gap: 4,
-  },
-  title: {
-    color: Palette.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  subtitle: {
-    color: Palette.textSecondary,
-    fontSize: 12,
-  },
-  closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: Palette.cardElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actions: {
-    gap: 8,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    borderRadius: 14,
-    backgroundColor: Palette.surface,
-    borderWidth: 1,
-    borderColor: Palette.border,
-  },
-  rateRow: {
-    backgroundColor: Palette.goldTint,
-    borderColor: Palette.goldBorder,
-  },
-  rateIcon: {
-    color: Palette.goldLight,
-    fontSize: 15,
-    fontWeight: '700',
-    width: 18,
-    textAlign: 'center',
-  },
-  rateText: {
-    color: Palette.goldLight,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  actionIcon: {
-    color: Palette.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-    width: 18,
-    textAlign: 'center',
-  },
-  actionText: {
-    color: Palette.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  unlistRow: {
-    backgroundColor: Palette.coralTint,
-    borderColor: 'rgba(224, 122, 122, 0.35)',
-  },
-  unlistIcon: {
-    color: Palette.coral,
-    fontSize: 14,
-    fontWeight: '700',
-    width: 18,
-    textAlign: 'center',
-  },
-  unlistText: {
-    color: Palette.coral,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  pressed: {
-    opacity: 0.78,
+  bubbleHovered: {
+    backgroundColor: 'rgba(255, 255, 255, 0.30)',
+    borderColor: '#FFFFFF',
   },
 });

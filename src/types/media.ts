@@ -68,11 +68,31 @@ export interface TMDBEpisode {
   vote_average?: number;
 }
 
+export interface TMDBCrewMember {
+  id: number;
+  name: string;
+  job: string;
+  department?: string;
+}
+
+export interface TMDBVideo {
+  id?: string;
+  key: string;
+  site: string;
+  type: string;
+  name?: string;
+  official?: boolean;
+}
+
 export interface MediaDetailsBundle {
   media: Media;
   item?: {
     credits?: {
       cast?: TMDBCastMember[];
+      crew?: TMDBCrewMember[];
+    };
+    videos?: {
+      results?: TMDBVideo[];
     };
   };
   ratings: EnrichedRatings;

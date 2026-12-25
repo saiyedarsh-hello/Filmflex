@@ -1,26 +1,10 @@
-import Constants from 'expo-constants';
-
+import { getApiBaseUrl } from '@/lib/api-url';
+import { reportNetworkFailure, reportNetworkSuccess } from '@/lib/network';
 import type { Media, MediaDetailsBundle, MediaFilterType, MediaType, TMDBEpisode } from '@/types/media';
 
+export { getApiBaseUrl };
+
 const DEFAULT_TIMEOUT_MS = 12000;
-
-export function getApiBaseUrl(): string {
-  const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (envUrl) {
-    return envUrl.replace(/\/+$/, '');
-  }
-
-  // Derive the PC's LAN IP automatically from Metro's hostUri during local dev
-  const hostUri = Constants.expoConfig?.hostUri;
-  if (hostUri) {
-    const host = hostUri.split(':')[0];
-    if (host && !host.endsWith('.exp.direct') && !host.endsWith('.expo.dev')) {
-      return `http://${host}:3000`;
-    }
-  }
-
-  return 'http://localhost:3000';
-}
 
 async function fetchApiJson<T>(path: string, externalSignal?: AbortSignal): Promise<T> {
   const baseUrl = getApiBaseUrl();
@@ -37,17 +21,27 @@ async function fetchApiJson<T>(path: string, externalSignal?: AbortSignal): Prom
     }
   }
 
+  let isHttpError = false;
+
   try {
     const response = await fetch(`${baseUrl}${path}`, {
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
 
+    reportNetworkSuccess();
+
     if (!response.ok) {
+      isHttpError = true;
       throw new Error(`HTTP ${response.status} from ${path}`);
     }
 
     return (await response.json()) as T;
+  } catch (err) {
+    if (!isHttpError && !externalSignal?.aborted) {
+      reportNetworkFailure();
+    }
+    throw err;
   } finally {
     clearTimeout(timeout);
     externalSignal?.removeEventListener('abort', onExternalAbort);

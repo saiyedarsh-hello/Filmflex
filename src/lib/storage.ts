@@ -88,3 +88,50 @@ export async function loadFeedCache(): Promise<PersistedFeedCache | null> {
 export async function saveFeedCache(cache: PersistedFeedCache): Promise<void> {
   await writeJsonFile(FEED_CACHE_FILE, cache);
 }
+
+export async function loadSeenRecCounts(userId: string): Promise<Record<string, number>> {
+  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const data = await readJsonFile<Record<string, number>>(
+    `cinepulse-seen-recs-v1-${safeId}.json`,
+    {}
+  );
+  return data && typeof data === 'object' ? data : {};
+}
+
+export async function saveSeenRecCounts(
+  userId: string,
+  counts: Record<string, number>
+): Promise<void> {
+  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, '');
+  await writeJsonFile(`cinepulse-seen-recs-v1-${safeId}.json`, counts);
+}
+
+const SOUND_PREF_FILE = 'filmflex-sound-settings-v1.json';
+
+export async function loadSoundEnabled(): Promise<boolean> {
+  const pref = await readJsonFile<{ enabled?: boolean }>(SOUND_PREF_FILE, {
+    enabled: true,
+  });
+  return pref?.enabled !== false;
+}
+
+export async function saveSoundEnabled(enabled: boolean): Promise<void> {
+  await writeJsonFile(SOUND_PREF_FILE, { enabled });
+}
+
+export async function loadNotifiedRecIds(userId: string): Promise<string[] | null> {
+  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const data = await readJsonFile<string[] | null>(
+    `filmflex-notified-recs-v1-${safeId}.json`,
+    null
+  );
+  return Array.isArray(data) ? data : null;
+}
+
+export async function saveNotifiedRecIds(
+  userId: string,
+  ids: string[]
+): Promise<void> {
+  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, '');
+  await writeJsonFile(`filmflex-notified-recs-v1-${safeId}.json`, ids.slice(-200));
+}

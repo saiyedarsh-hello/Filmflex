@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Modal,
   Platform,
@@ -14,11 +15,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GoldButton } from '@/components/GoldButton';
-import { CloseIcon, SearchIcon } from '@/components/Icons';
+import { AppIcon, CloseIcon, PlusIcon, SearchIcon } from '@/components/Icons';
+import { SpringPressable } from '@/components/SpringPressable';
 import { Palette } from '@/constants/theme';
 import { useCinePulse } from '@/context/CinePulseContext';
+import { useModalTransition } from '@/hooks/useModalTransition';
 import { fetchSearchMedia, fetchTrendingFeed } from '@/lib/api';
+import { triggerHaptic } from '@/lib/haptics';
 import { getMediaRouteTarget, getMediaYear, resolveImageUrl } from '@/lib/media-utils';
 import type { Media, MediaFilterType } from '@/types/media';
 
@@ -38,13 +41,17 @@ export function SearchModal() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { isSearchOpen, closeSearch, openLogSheet, entriesById } = useCinePulse();
+  const { rendered, opacity, translateY, animateClose } = useModalTransition(
+    isSearchOpen,
+    24
+  );
 
   const [query, setQuery] = useState('');
   const [filterType, setFilterType] = useState<MediaFilterType>('all');
   const [results, setResults] = useState<Media[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     if (!isSearchOpen) return;
@@ -160,9 +167,12 @@ export function SearchModal() {
                 </Text>
               ) : null}
               {item.vote_average && item.vote_average > 0 ? (
-                <Text selectable={false} style={styles.rowScore}>
-                  ★ {item.vote_average.toFixed(1)}
-                </Text>
+                <View style={styles.rowScoreWrap}>
+                  <AppIcon name="star" size={11} color={Palette.goldMid} />
+                  <Text selectable={false} style={styles.rowScore}>
+                    {item.vote_average.toFixed(1)}
+                  </Text>
+                </View>
               ) : null}
             </View>
           </View>
@@ -173,14 +183,33 @@ export function SearchModal() {
                 e.stopPropagation();
                 handleQuickLog(item);
               }}
-              style={styles.loggedBtn}
+              style={({ pressed }) => [styles.loggedBtn, pressed && { opacity: 0.78 }]}
             >
-              <Text selectable={false} style={styles.loggedBtnText}>
-                {existing.rating ? `★ ${(existing.rating / 2).toFixed(1)}` : 'Logged'}
-              </Text>
+              {existing.rating ? (
+                <View style={styles.loggedBtnInner}>
+                  <AppIcon name="star" size={11} color={Palette.sage} />
+                  <Text selectable={false} style={styles.loggedBtnText}>
+                    {(existing.rating / 2).toFixed(1)}
+                  </Text>
+                </View>
+              ) : (
+                <AppIcon name="check" size={14} color={Palette.sage} />
+              )}
             </Pressable>
           ) : (
-            <GoldButton label="Log" compact onPress={() => handleQuickLog(item)} />
+            <SpringPressable
+              accessibilityRole="button"
+              accessibilityLabel={`Log ${item.title}`}
+              onPress={(e) => {
+                e.stopPropagation();
+                triggerHaptic('tap');
+                handleQuickLog(item);
+              }}
+              hitSlop={6}
+              style={styles.plusLogBtn}
+            >
+              <PlusIcon size={18} color={Palette.glassInk} />
+            </SpringPressable>
           )}
         </Pressable>
       );
@@ -188,44 +217,55 @@ export function SearchModal() {
     [entriesById, handleOpenDetails, handleQuickLog]
   );
 
-  if (!isSearchOpen) return null;
+  if (!rendered) return null;
+
+  const handleClose = () => animateClose(closeSearch);
 
   return (
     <Modal
-      visible={isSearchOpen}
-      animationType="slide"
-      presentationStyle="fullScreen"
+      visible={rendered}
+      transparent
+      animationType="none"
       statusBarTranslucent
-      onRequestClose={closeSearch}
+      onRequestClose={handleClose}
     >
-      <View style={[styles.container, { paddingTop: Math.max(insets.top, 14) }]}>
-        {/* Top Search Bar */}
-        <View style={styles.topRow}>
-          <View style={styles.inputBox}>
-            <SearchIcon size={18} color={Palette.textSecondary} />
-            <TextInput
-              ref={inputRef}
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search movies & TV shows..."
-              placeholderTextColor={Palette.textMuted}
-              returnKeyType="search"
-              autoCorrect={false}
-              style={styles.input}
-            />
-            {query.length > 0 ? (
-              <Pressable onPress={() => setQuery('')} hitSlop={8}>
-                <CloseIcon size={16} color={Palette.textSecondary} />
-              </Pressable>
-            ) : null}
-          </View>
+      <Animated.View style={[styles.backdrop, { opacity }]}>
+        <Animated.View
+          style={[
+            styles.container,
+            {
+              paddingTop: Math.max(insets.top, 14),
+              transform: [{ translateY }],
+            },
+          ]}
+        >
+          {/* Top Search Bar */}
+          <View style={styles.topRow}>
+            <View style={styles.inputBox}>
+              <SearchIcon size={18} color={Palette.textSecondary} />
+              <TextInput
+                ref={inputRef}
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search movies & TV shows..."
+                placeholderTextColor={Palette.textMuted}
+                returnKeyType="search"
+                autoCorrect={false}
+                style={styles.input}
+              />
+              {query.length > 0 ? (
+                <SpringPressable onPress={() => setQuery('')} hitSlop={8}>
+                  <CloseIcon size={16} color={Palette.textSecondary} />
+                </SpringPressable>
+              ) : null}
+            </View>
 
-          <Pressable onPress={closeSearch} hitSlop={10} style={styles.cancelBtn}>
-            <Text selectable={false} style={styles.cancelText}>
-              Close
-            </Text>
-          </Pressable>
-        </View>
+            <SpringPressable onPress={handleClose} hitSlop={10} style={styles.cancelBtn}>
+              <Text selectable={false} style={styles.cancelText}>
+                Close
+              </Text>
+            </SpringPressable>
+          </View>
 
         {/* All / Films / Series Tabs */}
         <View style={styles.tabsRow}>
@@ -288,12 +328,17 @@ export function SearchModal() {
             }
           />
         )}
-      </View>
+        </Animated.View>
+      </Animated.View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: Palette.canvas,
+  },
   container: {
     flex: 1,
     backgroundColor: Palette.canvas,
@@ -350,8 +395,9 @@ const styles = StyleSheet.create({
     borderColor: Palette.border,
   },
   tabPillActive: {
-    backgroundColor: Palette.cardElevated,
-    borderColor: Palette.goldBorder,
+    backgroundColor: Palette.glassBg,
+    experimental_backgroundImage: Palette.glassGradient,
+    borderColor: Palette.glassBorder,
   },
   tabText: {
     color: Palette.textSecondary,
@@ -359,7 +405,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   tabTextActive: {
-    color: Palette.goldLight,
+    color: Palette.glassInk,
   },
   trendingHint: {
     marginLeft: 'auto',
@@ -434,19 +480,42 @@ const styles = StyleSheet.create({
     color: Palette.textMuted,
     fontSize: 11,
   },
+  rowScoreWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
   rowScore: {
     color: Palette.goldMid,
     fontSize: 11,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
+  plusLogBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: Palette.glassBg,
+    experimental_backgroundImage: Palette.glassGradient,
+    borderWidth: 1,
+    borderColor: Palette.glassBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   loggedBtn: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 999,
+    paddingHorizontal: 11,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: Palette.sageTint,
     borderWidth: 1,
-    borderColor: 'rgba(126, 191, 157, 0.45)',
+    borderColor: 'rgba(126, 191, 157, 0.48)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loggedBtnInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   loggedBtnText: {
     color: Palette.sage,

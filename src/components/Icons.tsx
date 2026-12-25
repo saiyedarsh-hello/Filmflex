@@ -1,149 +1,129 @@
+import { SymbolView, type SFSymbol } from 'expo-symbols';
 import React from 'react';
 import { Text, View } from 'react-native';
 
 import { Palette } from '@/constants/theme';
+
+type AndroidSymbolName = React.ComponentProps<typeof SymbolView>['name'] extends infer N
+  ? N extends { android?: infer A }
+    ? NonNullable<A>
+    : never
+  : never;
+
+export type AppIconName =
+  | 'home'
+  | 'home_filled'
+  | 'explore'
+  | 'add'
+  | 'list'
+  | 'bookmark'
+  | 'bookmark_border'
+  | 'bookmark_added'
+  | 'search'
+  | 'close'
+  | 'back'
+  | 'chevron_left'
+  | 'chevron_right'
+  | 'star'
+  | 'star_half'
+  | 'star_outline'
+  | 'favorite'
+  | 'favorite_border'
+  | 'repeat'
+  | 'delete'
+  | 'play'
+  | 'external'
+  | 'check'
+  | 'person'
+  | 'person_add'
+  | 'people'
+  | 'lock'
+  | 'logout'
+  | 'edit'
+  | 'visibility'
+  | 'visibility_off'
+  | 'settings'
+  | 'send';
+
+const ICON_MAP: Record<AppIconName, { ios: SFSymbol; android: AndroidSymbolName }> = {
+  home: { ios: 'house', android: 'home' },
+  home_filled: { ios: 'house.fill', android: 'home_filled' },
+  explore: { ios: 'safari', android: 'explore' },
+  add: { ios: 'plus', android: 'add' },
+  list: { ios: 'list.bullet', android: 'format_list_bulleted' },
+  bookmark: { ios: 'bookmark.fill', android: 'bookmark' },
+  bookmark_border: { ios: 'bookmark', android: 'bookmark_border' },
+  bookmark_added: { ios: 'bookmark.fill', android: 'bookmark_added' },
+  search: { ios: 'magnifyingglass', android: 'search' },
+  close: { ios: 'xmark', android: 'close' },
+  back: { ios: 'chevron.left', android: 'arrow_back' },
+  chevron_left: { ios: 'chevron.left', android: 'chevron_left' },
+  chevron_right: { ios: 'chevron.right', android: 'chevron_right' },
+  star: { ios: 'star.fill', android: 'star' },
+  star_half: { ios: 'star.leadinghalf.filled', android: 'star_half' },
+  star_outline: { ios: 'star', android: 'star_outline' },
+  favorite: { ios: 'heart.fill', android: 'favorite' },
+  favorite_border: { ios: 'heart', android: 'favorite_border' },
+  repeat: { ios: 'repeat', android: 'repeat' },
+  delete: { ios: 'trash', android: 'delete_outline' },
+  play: { ios: 'play.fill', android: 'play_arrow' },
+  external: { ios: 'arrow.up.right', android: 'open_in_new' },
+  check: { ios: 'checkmark', android: 'check' },
+  person: { ios: 'person.fill', android: 'person' },
+  person_add: { ios: 'person.badge.plus', android: 'person_add' },
+  people: { ios: 'person.2.fill', android: 'people' },
+  lock: { ios: 'lock.fill', android: 'lock' },
+  logout: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
+  edit: { ios: 'pencil', android: 'edit' },
+  visibility: { ios: 'eye', android: 'visibility' },
+  visibility_off: { ios: 'eye.slash', android: 'visibility_off' },
+  settings: { ios: 'gearshape.fill', android: 'settings' },
+  send: { ios: 'paperplane.fill', android: 'send' },
+};
 
 interface IconProps {
   size?: number;
   color?: string;
 }
 
-export function HomeIcon({ size = 22, color = Palette.iconDefault }: IconProps) {
-  const stroke = Math.max(1.8, size * 0.09);
+export function AppIcon({
+  name,
+  size = 20,
+  color = Palette.iconDefault,
+}: {
+  name: AppIconName;
+  size?: number;
+  color?: string;
+}) {
+  const mapped = ICON_MAP[name];
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      {/* Roof */}
-      <View
-        style={{
-          width: size * 0.58,
-          height: size * 0.58,
-          borderTopWidth: stroke,
-          borderLeftWidth: stroke,
-          borderColor: color,
-          transform: [{ rotate: '45deg' }, { translateY: size * 0.14 }],
-        }}
-      />
-      {/* Base */}
-      <View
-        style={{
-          width: size * 0.62,
-          height: size * 0.44,
-          borderLeftWidth: stroke,
-          borderRightWidth: stroke,
-          borderBottomWidth: stroke,
-          borderBottomLeftRadius: 3,
-          borderBottomRightRadius: 3,
-          borderColor: color,
-          marginTop: -size * 0.18,
-          alignItems: 'center',
-          justifyContent: 'flex-end',
-        }}
-      >
-        <View
-          style={{
-            width: size * 0.2,
-            height: size * 0.24,
-            borderTopWidth: stroke,
-            borderLeftWidth: stroke,
-            borderRightWidth: stroke,
-            borderColor: color,
-            borderTopLeftRadius: 2,
-            borderTopRightRadius: 2,
-          }}
-        />
-      </View>
-    </View>
+    <SymbolView
+      name={{ ios: mapped.ios, android: mapped.android, web: mapped.android }}
+      size={size}
+      tintColor={color}
+      fallback={<View style={{ width: size, height: size }} />}
+    />
   );
+}
+
+export function HomeIcon({
+  size = 22,
+  color = Palette.iconDefault,
+  filled = false,
+}: IconProps & { filled?: boolean }) {
+  return <AppIcon name={filled ? 'home_filled' : 'home'} size={size} color={color} />;
 }
 
 export function DiscoverIcon({ size = 22, color = Palette.iconDefault }: IconProps) {
-  const stroke = Math.max(1.8, size * 0.09);
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        borderWidth: stroke,
-        borderColor: color,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <View
-        style={{
-          width: size * 0.42,
-          height: size * 0.16,
-          backgroundColor: color,
-          borderRadius: size * 0.08,
-          transform: [{ rotate: '-45deg' }],
-        }}
-      />
-    </View>
-  );
+  return <AppIcon name="explore" size={size} color={color} />;
 }
 
-export function PlusIcon({ size = 22, color = Palette.goldInk }: IconProps) {
-  const thickness = Math.max(2, size * 0.11);
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View
-        style={{
-          position: 'absolute',
-          width: size * 0.66,
-          height: thickness,
-          borderRadius: thickness / 2,
-          backgroundColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          width: thickness,
-          height: size * 0.66,
-          borderRadius: thickness / 2,
-          backgroundColor: color,
-        }}
-      />
-    </View>
-  );
+export function PlusIcon({ size = 22, color = Palette.glassInk }: IconProps) {
+  return <AppIcon name="add" size={size} color={color} />;
 }
 
 export function MyListIcon({ size = 22, color = Palette.iconDefault }: IconProps) {
-  const barH = Math.max(2, size * 0.1);
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        justifyContent: 'center',
-        gap: size * 0.16,
-        paddingHorizontal: size * 0.06,
-      }}
-    >
-      {[0.88, 0.68, 0.88].map((ratio, idx) => (
-        <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.12 }}>
-          <View
-            style={{
-              width: barH + 1,
-              height: barH + 1,
-              borderRadius: (barH + 1) / 2,
-              backgroundColor: color,
-            }}
-          />
-          <View
-            style={{
-              flex: 1,
-              maxWidth: size * 0.64 * ratio,
-              height: barH,
-              borderRadius: barH / 2,
-              backgroundColor: color,
-            }}
-          />
-        </View>
-      ))}
-    </View>
-  );
+  return <AppIcon name="list" size={size} color={color} />;
 }
 
 export function WatchlistIcon({
@@ -151,118 +131,24 @@ export function WatchlistIcon({
   color = Palette.iconDefault,
   filled = false,
 }: IconProps & { filled?: boolean }) {
-  const stroke = Math.max(1.8, size * 0.09);
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View
-        style={{
-          width: size * 0.58,
-          height: size * 0.78,
-          borderWidth: stroke,
-          borderColor: color,
-          backgroundColor: filled ? color : 'transparent',
-          borderRadius: 3,
-          borderBottomWidth: 0,
-        }}
-      />
-      <View
-        style={{
-          width: 0,
-          height: 0,
-          marginTop: -size * 0.16,
-          borderLeftWidth: size * 0.29,
-          borderRightWidth: size * 0.29,
-          borderBottomWidth: size * 0.18,
-          borderLeftColor: 'transparent',
-          borderRightColor: 'transparent',
-          borderBottomColor: Palette.pillSurface,
-        }}
-      />
-    </View>
-  );
+  return <AppIcon name={filled ? 'bookmark' : 'bookmark_border'} size={size} color={color} />;
 }
 
 export function SearchIcon({ size = 20, color = Palette.iconDefault }: IconProps) {
-  const stroke = Math.max(1.8, size * 0.095);
-  const ring = size * 0.64;
-  return (
-    <View style={{ width: size, height: size, justifyContent: 'flex-start', alignItems: 'flex-start' }}>
-      <View
-        style={{
-          width: ring,
-          height: ring,
-          borderRadius: ring / 2,
-          borderWidth: stroke,
-          borderColor: color,
-          marginTop: size * 0.06,
-          marginLeft: size * 0.06,
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          right: size * 0.06,
-          bottom: size * 0.12,
-          width: size * 0.34,
-          height: stroke,
-          borderRadius: stroke / 2,
-          backgroundColor: color,
-          transform: [{ rotate: '45deg' }],
-        }}
-      />
-    </View>
-  );
+  return <AppIcon name="search" size={size} color={color} />;
 }
 
 export function CloseIcon({ size = 18, color = Palette.textSecondary }: IconProps) {
-  const stroke = Math.max(1.8, size * 0.11);
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View
-        style={{
-          position: 'absolute',
-          width: size * 0.78,
-          height: stroke,
-          borderRadius: stroke / 2,
-          backgroundColor: color,
-          transform: [{ rotate: '45deg' }],
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          width: size * 0.78,
-          height: stroke,
-          borderRadius: stroke / 2,
-          backgroundColor: color,
-          transform: [{ rotate: '-45deg' }],
-        }}
-      />
-    </View>
-  );
+  return <AppIcon name="close" size={size} color={color} />;
 }
 
-export function BackArrowIcon({ size = 20, color = Palette.textPrimary }: IconProps) {
-  const stroke = Math.max(2, size * 0.1);
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View
-        style={{
-          width: size * 0.45,
-          height: size * 0.45,
-          borderLeftWidth: stroke,
-          borderBottomWidth: stroke,
-          borderColor: color,
-          transform: [{ rotate: '45deg' }, { translateX: size * 0.08 }],
-        }}
-      />
-    </View>
-  );
+export function BackArrowIcon({ size = 18, color = Palette.textPrimary }: IconProps) {
+  return <AppIcon name="chevron_left" size={size} color={color} />;
 }
 
 export function GlyphIcon({
   glyph,
-  size = 15,
+  size = 16,
   color = Palette.textPrimary,
 }: {
   glyph: string;
